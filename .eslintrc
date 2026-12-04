@@ -6,6 +6,10 @@
         "es2022": true,
         "node": true
     },
+    "globals": {
+        "activeWindow": "readonly",
+        "activeDocument": "readonly"
+    },
     "plugins": [
         "@typescript-eslint"
     ],

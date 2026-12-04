@@ -3,6 +3,7 @@
 // Please rememeber if you want to use this file, you should patch the obsidian.d.ts file
 // And also monkey around the Obsidian original method.
 import {
+    App,
     Component,
     HoverPopover,
     PopoverState,
@@ -58,8 +59,7 @@ export class DailyNoteEditor extends nosuper(HoverPopover) {
     abortController? = this.addChild(new Component());
     detaching = false;
 
-    // @ts-ignore
-    rootSplit: WorkspaceSplit = new (WorkspaceSplit as ConstructableWorkspaceSplit)(window.app.workspace, "vertical");
+    rootSplit: WorkspaceSplit;
 
     titleEl: HTMLElement;
     containerEl: HTMLElement;
@@ -69,9 +69,8 @@ export class DailyNoteEditor extends nosuper(HoverPopover) {
 
     id = crypto.randomUUID().slice(0, 8);
 
-    static activeWindows() {
+    static activeWindows(app: App) {
         const windows: Window[] = [window];
-        // @ts-ignore
         const {floatingSplit} = app.workspace;
         if (floatingSplit) {
             for (const split of floatingSplit.children) {
@@ -82,15 +81,18 @@ export class DailyNoteEditor extends nosuper(HoverPopover) {
     }
 
     static containerForDocument(plugin: DailyNoteViewPlugin, doc: Document) {
-        if (doc !== document && plugin.app.workspace.floatingSplit)
+        const rootDoc = plugin.app.workspace.rootSplit.containerEl.ownerDocument;
+        if (doc !== rootDoc && plugin.app.workspace.floatingSplit)
             for (const container of plugin.app.workspace.floatingSplit.children) {
                 if (container.doc === doc) return container;
             }
         return plugin.app.workspace.rootSplit;
     }
 
-    static activePopovers() {
-        return this.activeWindows().flatMap(this.popoversForWindow);
+    static activePopovers(app: App) {
+        return this.activeWindows(app).flatMap((win) =>
+            DailyNoteEditor.popoversForWindow(win)
+        );
     }
 
     static popoversForWindow(win?: Window) {
@@ -120,7 +122,11 @@ export class DailyNoteEditor extends nosuper(HoverPopover) {
         this.waitTime = waitTime;
         this.state = PopoverState.Showing;
 
-        this.document = this.targetEl?.ownerDocument ?? window.activeDocument ?? window.document;
+        this.rootSplit = new (
+            WorkspaceSplit as unknown as ConstructableWorkspaceSplit
+        )(plugin.app.workspace, "vertical");
+
+        this.document = this.targetEl?.ownerDocument ?? activeDocument;
         this.hoverEl = this.document.defaultView!.createDiv({
             cls: "dn-editor dn-leaf-view",
             attr: {id: "dn-" + this.id},
@@ -128,7 +134,7 @@ export class DailyNoteEditor extends nosuper(HoverPopover) {
         const {hoverEl} = this;
 
         this.abortController!.load();
-        this.timer = window.setTimeout(this.show.bind(this), waitTime);
+        this.timer = window.setTimeout(() => this.show(), waitTime);
         this.setActive = this._setActive.bind(this);
         if (hoverEl) {
             hoverEl.addEventListener("mousedown", this.setActive);
@@ -138,7 +144,6 @@ export class DailyNoteEditor extends nosuper(HoverPopover) {
         this.hoverEl.addClass("dn-editor");
         this.containerEl = this.hoverEl.createDiv("dn-content");
         this.buildWindowControls();
-        this.setInitialDimensions();
 
     }
 
@@ -150,7 +155,6 @@ export class DailyNoteEditor extends nosuper(HoverPopover) {
         // Force CodeMirror to recalculate its coordinate system
         // This fixes pointer offset issues when the popup window is dragged
         this.leaves().forEach(leaf => {
-            // @ts-ignore - accessing internal CodeMirror instance
             const cm = leaf?.view?.editMode?.editor?.cm;
             if (cm?.requestMeasure) {
                 cm.requestMeasure();
@@ -165,7 +169,7 @@ export class DailyNoteEditor extends nosuper(HoverPopover) {
             this.transition();
         }
         let leafCount = 0;
-        this.plugin.app.workspace.iterateLeaves(leaf => {
+        this.plugin.app.workspace.iterateLeaves(() => {
             leafCount++;
         }, this.rootSplit);
 
@@ -181,12 +185,6 @@ export class DailyNoteEditor extends nosuper(HoverPopover) {
             leaves.push(leaf);
         }, this.rootSplit);
         return leaves;
-    }
-
-    setInitialDimensions() {
-
-        this.hoverEl.style.height = 'auto';
-        this.hoverEl.style.width = "100%";
     }
 
     transition() {
@@ -223,7 +221,8 @@ export class DailyNoteEditor extends nosuper(HoverPopover) {
     }
 
     attachLeaf(): WorkspaceLeaf {
-        this.rootSplit.getRoot = () => this.plugin.app.workspace[this.document === document ? "rootSplit" : "floatingSplit"]!;
+        const rootDoc = this.plugin.app.workspace.rootSplit.containerEl.ownerDocument;
+        this.rootSplit.getRoot = () => this.plugin.app.workspace[this.document === rootDoc ? "rootSplit" : "floatingSplit"]!;
         this.rootSplit.getContainer = () => DailyNoteEditor.containerForDocument(this.plugin, this.document);
 
         this.titleEl.insertAdjacentElement("afterend", this.rootSplit.containerEl);
@@ -235,13 +234,12 @@ export class DailyNoteEditor extends nosuper(HoverPopover) {
 
     onload(): void {
         super.onload();
-        this.registerEvent(this.plugin.app.workspace.on("layout-change", this.updateLeaves, this));
+        this.registerEvent(this.plugin.app.workspace.on("layout-change", () => this.updateLeaves()));
         this.registerEvent(this.plugin.app.workspace.on("layout-change", () => {
             // Ensure that top-level items in a popover are not tabbed
-            // @ts-ignore
-            this.rootSplit.children.forEach((item: any, index: any) => {
-                if (item instanceof WorkspaceTabs) {
-                    this.rootSplit.replaceChild(index, (item as any).children[0]);
+            this.rootSplit.children.forEach((item, index) => {
+                if (item instanceof WorkspaceTabs && item.children[0]) {
+                    this.rootSplit.replaceChild(index, item.children[0]);
                 }
             });
         }));
@@ -250,7 +248,7 @@ export class DailyNoteEditor extends nosuper(HoverPopover) {
     onShow() {
         // Once we've been open for closeDelay, use the closeDelay as a hiding timeout
         const closeDelay = 600;
-        setTimeout(() => (this.waitTime = closeDelay), closeDelay);
+        window.setTimeout(() => (this.waitTime = closeDelay), closeDelay);
 
         this.oldPopover?.hide();
         this.oldPopover = null;
@@ -289,7 +287,7 @@ export class DailyNoteEditor extends nosuper(HoverPopover) {
     }
 
     shouldShowChild(): boolean {
-        return DailyNoteEditor.activePopovers().some(popover => {
+        return DailyNoteEditor.activePopovers(this.plugin.app).some(popover => {
             if (popover !== this && popover.targetEl && this.hoverEl.contains(popover.targetEl)) {
                 return popover.shouldShow();
             }

@@ -1,10 +1,23 @@
-import "obsidian";
+import type {
+    WorkspaceContainer,
+    WorkspaceItem,
+    WorkspaceSplit,
+} from "obsidian";
 
 declare global {
     interface Window {
         activeWindow: Window;
         activeDocument: Document;
     }
+}
+
+export interface EmbeddedEditorHandle {
+    focus(): void;
+    hasFocus(): boolean;
+    cm?: {
+        dom?: HTMLElement & { innerHeight?: number };
+        requestMeasure?: () => void;
+    };
 }
 
 declare module "obsidian" {
@@ -16,12 +29,18 @@ declare module "obsidian" {
         ): void;
 
         containerEl: HTMLElement;
+        children: WorkspaceItem[];
+    }
+
+    interface WorkspaceTabs {
+        children: WorkspaceLeaf[];
     }
 
     interface WorkspaceLeaf {
         containerEl: HTMLDivElement;
-        parentLeaf: WorkspaceLeaf;
-
+        parentLeaf?: WorkspaceLeaf;
+        activeTime?: number;
+        pinned?: boolean;
         height: number;
     }
 
@@ -38,12 +57,21 @@ declare module "obsidian" {
 
         onLayoutChange(): void; // tell Obsidian leaves have been added/removed/etc.
 
-        floatingSplit: any;
+        floatingSplit?: WorkspaceSplit & {
+            children: WorkspaceContainer[];
+        };
+    }
+
+    interface Vault {
+        getConfig?(key: string): unknown;
     }
 
     interface View {
         contentEl: HTMLElement;
         titleEl: HTMLElement;
+        editMode?: {
+            editor?: EmbeddedEditorHandle;
+        } & Partial<View>;
     }
 
     enum PopoverState {
@@ -54,7 +82,13 @@ declare module "obsidian" {
     }
 
     interface HoverPopover {
-        parent: any;
+        parent: {
+            DailyNoteEditor?: HoverPopover | null;
+            hoverPopover?: HoverPopover | null;
+            containerEl?: HTMLElement;
+            view?: View;
+            dom?: HTMLElement;
+        } | null;
         targetEl: HTMLElement;
         hoverEl: HTMLElement;
 

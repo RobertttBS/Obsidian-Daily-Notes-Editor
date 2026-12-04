@@ -74,7 +74,7 @@
             [createdLeaf] = spawnLeafView(plugin, editorEl, leaf);
             createdLeaf.setPinned(true);
 
-            createdLeaf.setViewState({
+            void createdLeaf.setViewState({
                 type: "markdown",
                 state: {
                     file: file.path,
@@ -102,12 +102,10 @@
                 if (createdLeaf && containerEl) {
                     // Get the actual height of the editor content
                     if (!(createdLeaf.view instanceof MarkdownView)) return;
-                    const actualHeight = (createdLeaf.view as any).editMode
-                        ?.editor?.cm?.dom.innerHeight;
-                    if (actualHeight > 0) {
+                    const actualHeight =
+                        createdLeaf.view.editMode?.editor?.cm?.dom?.innerHeight;
+                    if (actualHeight && actualHeight > 0) {
                         editorHeight = actualHeight;
-                        // Apply the height to the container
-                        containerEl.style.minHeight = `${editorHeight}px`;
                     }
                 }
             }, 400);
@@ -145,7 +143,7 @@
             // Check if the leaf being unloaded is currently active or if activeLeaf is inside our view
             const isThisLeafActive = activeLeaf === createdLeaf;
             const isActiveLeafInOurView =
-                activeLeaf && (activeLeaf as any).parentLeaf === leaf;
+                activeLeaf && activeLeaf.parentLeaf === leaf;
 
             if (isThisLeafActive || isActiveLeafInOurView) {
                 // Set the parent Daily Notes View leaf as active
@@ -173,9 +171,11 @@
 
     function handleFileIconClick() {
         if (!(file instanceof TFile)) return;
-        if (leaf && !(leaf as any)?.pinned) {
-            leaf.openFile(file);
-        } else plugin.app.workspace.getLeaf(false).openFile(file);
+        if (leaf && !leaf.pinned) {
+            void leaf.openFile(file);
+        } else {
+            void plugin.app.workspace.getLeaf(false).openFile(file);
+        }
     }
 
     function handleTitleHover(event: MouseEvent) {
@@ -191,7 +191,6 @@
     }
 
     function handleEditorClick() {
-        // @ts-ignore
         const editor = createdLeaf?.view?.editMode?.editor;
         if (editor && !editor.hasFocus()) {
             editor.focus();
@@ -210,7 +209,10 @@
     bind:this={containerEl}
     style="min-height: {isCollapsed ? 'auto' : editorHeight + 'px'};"
 >
-    <div class="daily-note">
+    <div
+        class="daily-note"
+        data-collapsed={isCollapsed}
+    >
         {#if title}
             <div class="daily-note-title inline-title">
                 <!-- Collapse/Expand button -->
@@ -273,7 +275,7 @@
         padding-bottom: var(--size-4-8);
     }
 
-    .daily-note:has(.daily-note-editor[data-collapsed="true"]) {
+    .daily-note[data-collapsed="true"] {
         margin-bottom: 0;
         padding-bottom: 0;
     }
@@ -286,16 +288,37 @@
         display: none;
     }
 
+    .collapse-button {
+        margin-left: calc(var(--size-4-8) * -1);
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
+        border-radius: 4px;
+        color: var(--text-muted);
+        transition: background-color 0.2s ease;
+    }
+
+    .collapse-button:hover {
+        /* background-color: var(--background-modifier-hover); */
+        color: var(--text-normal);
+    }
+
+    .collapse-button[data-collapsed="true"] {
+        transform: rotate(-90deg);
+
+        transition: transform 0.2s ease;
+    }
+
     .daily-note .collapse-button {
         display: none;
+        color: var(--text-muted);
     }
 
     .daily-note:hover .collapse-button {
         display: block;
-    }
-
-    .daily-note .collapse-button {
-        color: var(--text-muted);
     }
 
     .daily-note .collapse-button:hover {
@@ -313,16 +336,6 @@
         justify-content: start;
 
         gap: var(--size-4-2);
-    }
-
-    .collapse-button {
-        margin-left: calc(var(--size-4-8) * -1);
-    }
-
-    .collapse-button[data-collapsed="true"] {
-        transform: rotate(-90deg);
-
-        transition: transform 0.2s ease;
     }
 
     .daily-note:not(:has(.is-readable-line-width)) .daily-note-title {
@@ -358,22 +371,5 @@
         height: 100px;
         color: var(--text-muted);
         font-style: italic;
-    }
-
-    .collapse-button {
-        cursor: pointer;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        width: 24px;
-        height: 24px;
-        border-radius: 4px;
-        color: var(--text-muted);
-        transition: background-color 0.2s ease;
-    }
-
-    .collapse-button:hover {
-        /* background-color: var(--background-modifier-hover); */
-        color: var(--text-normal);
     }
 </style>

@@ -11,6 +11,7 @@ import {
     ButtonComponent,
     HoverPopover,
     HoverParent,
+    ViewStateResult,
     moment,
 } from "obsidian";
 import { TimeRange, TimeField } from "./types/time";
@@ -118,7 +119,7 @@ export class DailyNoteView extends ItemView implements HoverParent {
                     type: this.selectionMode,
                     target: this.target,
                 });
-                this.plugin.saveSettings();
+                void this.plugin.saveSettings();
             }
         }
     }
@@ -136,7 +137,7 @@ export class DailyNoteView extends ItemView implements HoverParent {
         };
     }
 
-    async setState(state: unknown, result?: any): Promise<void> {
+    async setState(state: unknown, result: ViewStateResult): Promise<void> {
         await super.setState(state, result);
         // Handle our custom state properties if they exist
         if (state && typeof state === "object" && !this.view) {
@@ -170,10 +171,10 @@ export class DailyNoteView extends ItemView implements HoverParent {
                 },
             });
 
-            this.app.workspace.onLayoutReady(this.view.tick);
+            this.app.workspace.onLayoutReady(() => this.view.tick());
 
             this.registerInterval(
-                window.setInterval(async () => {
+                window.setInterval(() => {
                     this.view.check();
                 }, 1000 * 60 * 60)
             );
@@ -188,11 +189,11 @@ export class DailyNoteView extends ItemView implements HoverParent {
     }
 
     openDailyNoteEditor() {
-        this.plugin.openDailyNoteEditor();
+        void this.plugin.openDailyNoteEditor();
     }
 
     async onOpen(): Promise<void> {
-        this.scope.register(["Mod"], "f", (e) => {
+        this.scope.register(["Mod"], "f", () => {
             // do-nothing
         });
 
@@ -326,7 +327,7 @@ export class DailyNoteView extends ItemView implements HoverParent {
                 });
             });
 
-            menu.showAtMouseEvent(e as MouseEvent);
+            menu.showAtMouseEvent(e);
         });
 
         this.addAction("refresh", "Refresh", () => this.refreshView());
@@ -335,10 +336,7 @@ export class DailyNoteView extends ItemView implements HoverParent {
         this.registerEvent(this.app.vault.on("delete", this.onFileDelete));
     }
 
-    onPaneMenu(
-        menu: Menu,
-        source: "more-options" | "tab-header" | string
-    ): void {
+    onPaneMenu(menu: Menu, source: string): void {
         if (source === "tab-header" || source === "more-options") {
             menu.addItem((item) => {
                 // @ts-ignore
@@ -394,10 +392,10 @@ class CustomRangeModal extends Modal {
 
         contentEl.createEl("h2", { text: "Select Custom Date Range" });
 
-        const startDateContainer = contentEl.createEl("div", {
+        const startDateContainer = contentEl.createDiv({
             cls: "custom-range-date-container",
         });
-        startDateContainer.createEl("span", { text: "Start Date: " });
+        startDateContainer.createSpan({ text: "Start Date: " });
         const startDatePicker = startDateContainer.createEl("input", {
             type: "date",
             value: this.formatDate(this.startDate),
@@ -406,10 +404,10 @@ class CustomRangeModal extends Modal {
             this.startDate = new Date((e.target as HTMLInputElement).value);
         });
 
-        const endDateContainer = contentEl.createEl("div", {
+        const endDateContainer = contentEl.createDiv({
             cls: "custom-range-date-container",
         });
-        endDateContainer.createEl("span", { text: "End Date: " });
+        endDateContainer.createSpan({ text: "End Date: " });
         const endDatePicker = endDateContainer.createEl("input", {
             type: "date",
             value: this.formatDate(this.endDate),
@@ -418,7 +416,7 @@ class CustomRangeModal extends Modal {
             this.endDate = new Date((e.target as HTMLInputElement).value);
         });
 
-        const buttonContainer = contentEl.createEl("div", {
+        const buttonContainer = contentEl.createDiv({
             cls: "custom-range-button-container",
         });
 
@@ -484,12 +482,12 @@ class SelectTargetModal extends Modal {
         const targetSettingInfo = targetSetting.createDiv();
         targetSettingInfo.addClass("setting-item-info");
 
-        targetSettingInfo.createEl("div", {
+        targetSettingInfo.createDiv({
             text: this.mode === "folder" ? "Folder Path" : "Tag Name",
             cls: "setting-item-name",
         });
 
-        targetSettingInfo.createEl("div", {
+        targetSettingInfo.createDiv({
             text:
                 this.mode === "folder"
                     ? "Enter the path to the folder (e.g., 'folder/subfolder')"

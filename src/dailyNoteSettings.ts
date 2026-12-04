@@ -33,16 +33,16 @@ export class DailyNoteSettingTab extends PluginSettingTab {
     }
 
     debounceApplySettingsUpdate = debounce(
-        async () => {
-            await this.plugin.saveSettings();
+        () => {
+            void this.plugin.saveSettings();
         },
         200,
         true
     );
 
     debounceDisplay = debounce(
-        async () => {
-            await this.display();
+        () => {
+            this.display();
         },
         400,
         true
@@ -52,9 +52,7 @@ export class DailyNoteSettingTab extends PluginSettingTab {
         this.debounceApplySettingsUpdate();
     }
 
-    async display() {
-        await this.plugin.loadSettings();
-
+    display(): void {
         const { containerEl } = this;
         const settings = this.plugin.settings;
 
@@ -68,10 +66,10 @@ export class DailyNoteSettingTab extends PluginSettingTab {
             .addToggle((toggle) =>
                 toggle
                     .setValue(settings.hideFrontmatter)
-                    .onChange(async (value) => {
+                    .onChange((value) => {
                         this.plugin.settings.hideFrontmatter = value;
 
-                        document.body.classList.toggle(
+                        activeDocument.body.classList.toggle(
                             "daily-notes-hide-frontmatter",
                             value
                         );
@@ -85,10 +83,10 @@ export class DailyNoteSettingTab extends PluginSettingTab {
             .addToggle((toggle) =>
                 toggle
                     .setValue(settings.hideBacklinks)
-                    .onChange(async (value) => {
+                    .onChange((value) => {
                         this.plugin.settings.hideBacklinks = value;
 
-                        document.body.classList.toggle(
+                        activeDocument.body.classList.toggle(
                             "daily-notes-hide-backlinks",
                             value
                         );
@@ -104,7 +102,7 @@ export class DailyNoteSettingTab extends PluginSettingTab {
             .addToggle((toggle) =>
                 toggle
                     .setValue(settings.createAndOpenOnStartup)
-                    .onChange(async (value) => {
+                    .onChange((value) => {
                         this.plugin.settings.createAndOpenOnStartup = value;
                         this.applySettingsUpdate();
                     })
@@ -118,7 +116,7 @@ export class DailyNoteSettingTab extends PluginSettingTab {
             .addToggle((toggle) =>
                 toggle
                     .setValue(settings.autoCreateDailyNote)
-                    .onChange(async (value) => {
+                    .onChange((value) => {
                         this.plugin.settings.autoCreateDailyNote = value;
                         this.applySettingsUpdate();
                     })
@@ -129,7 +127,7 @@ export class DailyNoteSettingTab extends PluginSettingTab {
             .addToggle((toggle) =>
                 toggle
                     .setValue(settings.useArrowUpOrDownToNavigate)
-                    .onChange(async (value) => {
+                    .onChange((value) => {
                         this.plugin.settings.useArrowUpOrDownToNavigate = value;
                         this.applySettingsUpdate();
                     })
@@ -234,7 +232,7 @@ class AddPresetModal extends Modal {
 
         const typeSettingInfo = typeSetting.createDiv();
         typeSettingInfo.addClass("setting-item-info");
-        typeSettingInfo.createEl("div", {
+        typeSettingInfo.createDiv({
             text: "Preset Type",
             cls: "setting-item-name",
         });
@@ -293,12 +291,12 @@ class AddPresetModal extends Modal {
         const targetSettingInfo = targetSetting.createDiv();
         targetSettingInfo.addClass("setting-item-info");
 
-        targetSettingInfo.createEl("div", {
+        targetSettingInfo.createDiv({
             text: "Target",
             cls: "setting-item-name",
         });
 
-        targetSettingInfo.createEl("div", {
+        targetSettingInfo.createDiv({
             text: "Enter the folder path or tag name",
             cls: "setting-item-description",
         });

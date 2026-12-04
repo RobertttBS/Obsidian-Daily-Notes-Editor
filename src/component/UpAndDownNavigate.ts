@@ -36,6 +36,7 @@ function getEditor(leaf: WorkspaceLeaf): Editor | null {
  * @returns The next or previous leaf, or null if not found
  */
 function findAdjacentLeaf(
+    app: App,
     currentLeaf: WorkspaceLeaf,
     direction: "up" | "down"
 ): WorkspaceLeaf | null {
@@ -45,7 +46,7 @@ function findAdjacentLeaf(
     // so iterateAllLeaves can't see them; collect them from the popovers,
     // scoped to the current view so side-by-side views don't interleave
     const viewEl = currentLeaf.containerEl.closest(".daily-note-view");
-    const dailyNoteLeaves = DailyNoteEditor.activePopovers()
+    const dailyNoteLeaves = DailyNoteEditor.activePopovers(app)
         .flatMap((p) => p.leaves())
         .filter((leaf) => viewEl?.contains(leaf.containerEl));
 
@@ -80,7 +81,7 @@ function navigateToAdjacentLeaf(
     currentLeaf: WorkspaceLeaf,
     direction: "up" | "down"
 ): boolean {
-    const targetLeaf = findAdjacentLeaf(currentLeaf, direction);
+    const targetLeaf = findAdjacentLeaf(app, currentLeaf, direction);
     if (!targetLeaf) return false;
 
     // Focus the target leaf
@@ -116,12 +117,10 @@ function navigateToAdjacentLeaf(
     );
 
     // Focus the editor
-    setTimeout(() => {
+    activeWindow.setTimeout(() => {
         // Try different methods to ensure focus
         if (targetLeaf.view instanceof MarkdownView) {
-            // @ts-ignore - Accessing private property
-            if (targetLeaf.view.editMode && targetLeaf.view.editMode.editor) {
-                // @ts-ignore - Accessing private property
+            if (targetLeaf.view.editMode?.editor) {
                 targetLeaf.view.editMode.editor.focus();
             } else {
                 editor.focus();
@@ -136,7 +135,6 @@ function navigateToAdjacentLeaf(
  * Check if frontmatter is hidden in the current view
  */
 function isFrontmatterHidden(plugin: DailyNoteViewPlugin): boolean {
-    // @ts-ignore - Accessing settings property
     return plugin.settings?.hideFrontmatter === true;
 }
 

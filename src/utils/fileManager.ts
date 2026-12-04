@@ -21,7 +21,7 @@ export class FileManager {
     private filteredFiles: TFile[] = [];
     private hasFetched: boolean = false;
     private hasCurrentDay: boolean = true;
-    private cacheDailyNotes: Record<string, any> = {};
+    private cacheDailyNotes: Record<string, TFile> = {};
 
     // Make options public so it can be accessed from outside
     public options: FileManagerOptions;
@@ -38,11 +38,13 @@ export class FileManager {
      */
     private parseTimeField(timeField: TimeField | undefined): {
         isReverse: boolean;
-        baseTimeField: string;
+        baseTimeField: "ctime" | "mtime" | "name";
     } {
         const field = timeField || "mtime";
         const isReverse = field.endsWith("Reverse");
-        const baseTimeField = isReverse ? field.replace("Reverse", "") : field;
+        const baseTimeField = (
+            isReverse ? field.replace("Reverse", "") : field
+        ) as "ctime" | "mtime" | "name";
         return { isReverse, baseTimeField };
     }
 
@@ -99,7 +101,9 @@ export class FileManager {
     private fetchDailyNotes(): void {
         this.cacheDailyNotes = getAllDailyNotes();
         this.allFiles = this.sortDailyNotes(
-            Object.values(this.cacheDailyNotes) as TFile[]
+            Object.values(this.cacheDailyNotes).filter(
+                (file): file is TFile => file instanceof TFile
+            )
         );
     }
 
@@ -115,8 +119,8 @@ export class FileManager {
         }
         return [...notes].sort(
             (a, b) =>
-                (getDateFromFile(b as any, "day")?.valueOf() ?? 0) -
-                (getDateFromFile(a as any, "day")?.valueOf() ?? 0)
+                (getDateFromFile(b, "day")?.valueOf() ?? 0) -
+                (getDateFromFile(a, "day")?.valueOf() ?? 0)
         );
     }
 
@@ -197,13 +201,17 @@ export class FileManager {
             this.options.timeField
         );
 
-        // Filter files by creation or modification time
-        this.filteredFiles = this.allFiles.filter((file) => {
-            // Get the time of the file based on the base timeField option
-            const fileDate = moment(file.stat[baseTimeField]);
+        // Name sort has no time field, so keep every file
+        if (baseTimeField === "name") {
+            this.filteredFiles = [...this.allFiles];
+        } else {
+            this.filteredFiles = this.allFiles.filter((file) => {
+                // Get the time of the file based on the base timeField option
+                const fileDate = moment(file.stat[baseTimeField]);
 
-            return this.isDateInRange(fileDate, now);
-        });
+                return this.isDateInRange(fileDate, now);
+            });
+        }
 
         // If using reverse time field, reverse the order of filtered files
         if (isReverse) {
@@ -220,7 +228,7 @@ export class FileManager {
 
         // getDateFromFile handles formats with folder segments (e.g. YYYY/MM/YYYY-MM-DD)
         this.filteredFiles = this.allFiles.filter((file) => {
-            const fileDate = getDateFromFile(file as any, "day");
+            const fileDate = getDateFromFile(file, "day");
             return !!fileDate && this.isDateInRange(fileDate, now);
         });
     }
@@ -324,7 +332,7 @@ export class FileManager {
         }
 
         const currentDate = moment();
-        const currentDailyNote: any = await createDailyNote(currentDate);
+        const currentDailyNote = await createDailyNote(currentDate);
 
         if (currentDailyNote) {
             this.allFiles.push(currentDailyNote);
@@ -348,7 +356,7 @@ export class FileManager {
     }
 
     private handleDailyNoteCreate(file: TFile): void {
-        const fileDate = getDateFromFile(file as any, "day");
+        const fileDate = getDateFromFile(file, "day");
         if (!fileDate) return;
 
         // ponytail: full re-sort + re-filter per create; fine for daily-note counts
@@ -406,10 +414,7 @@ export class FileManager {
         );
         this.allFiles = this.allFiles.filter((f) => f.path !== file.path);
 
-        if (
-            this.options.mode === "daily" &&
-            getDateFromFile(file as any, "day")
-        ) {
+        if (this.options.mode === "daily" && getDateFromFile(file, "day")) {
             this.filterFilesByRange();
             this.checkDailyNote();
         }

@@ -33,6 +33,7 @@
     // Create the file manager
     let fileManager: FileManager;
 
+    let fileManagerOptions: FileManagerOptions;
     $: fileManagerOptions = {
         mode: selectionMode,
         target: target,
@@ -40,7 +41,7 @@
         customRange: customRange,
         app: plugin.app,
         timeField: timeField,
-    } as FileManagerOptions;
+    };
 
     $: if (
         fileManager &&
@@ -294,7 +295,7 @@
     function isLeafVisible(): boolean {
         return (
             leaf?.height > 0 &&
-            !!(leaf?.view?.containerEl as any)?.isShown?.()
+            Boolean(leaf?.view?.containerEl?.isShown?.())
         );
     }
 
