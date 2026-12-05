@@ -13,6 +13,8 @@
     padding: 0;
     margin: 0;
     overflow: visible;
+    /* app.css forces contain: strict !important on .workspace-leaf, collapsing this auto-height leaf to 0 */
+    contain: none !important;
 }
 
 .dn-editor .dn-content {
@@ -30,8 +32,9 @@
 }
 
 .daily-note-view .dn-editor .markdown-source-view.mod-cm6 .cm-content {
-    padding-bottom: 0;
-    padding-top: 0;
+    /* Obsidian writes an inline padding-bottom: 100px; only !important beats it */
+    padding-bottom: 0 !important;
+    padding-top: 0 !important;
 }
 
 .daily-note-view .dn-editor .workspace-leaf-content .view-content {
@@ -39,7 +42,8 @@
 }
 
 .daily-note-view .dn-editor .markdown-source-view.mod-cm6 .cm-scroller {
-    padding: 0;
+    /* app.css sets padding: var(--file-margins) with equal specificity; !important keeps it from depending on load order */
+    padding: 0 !important;
     overflow-y: clip;
 }
 .daily-note-view .daily-note-wrapper::before {
@@ -91,7 +95,8 @@
 }
 
 .daily-note-view .dn-editor .embedded-backlinks {
-    min-height: unset;
+    /* Obsidian writes an inline min-height (sized to fill the leaf); only !important beats it */
+    min-height: unset !important;
 }
 
 .daily-note-view {
