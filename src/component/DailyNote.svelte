@@ -2,6 +2,7 @@
     import type DailyNoteViewPlugin from "../dailyNoteViewIndex";
     import {
         MarkdownView,
+        Platform,
         TAbstractFile,
         TFile,
         WorkspaceLeaf,
@@ -125,6 +126,12 @@
         unloadTimeout = window.setTimeout(() => {
             // Double-check shouldRender before unloading
             if (!shouldRender && rendered) {
+                // Never tear down the note being edited or selected in
+                // (opening the on-screen keyboard shrinks the viewport)
+                if (editorEl?.contains(editorEl.ownerDocument.activeElement)) {
+                    scheduleUnload();
+                    return;
+                }
                 unloadEditor();
             }
         }, 2000);
@@ -135,6 +142,12 @@
         if (!rendered || !createdLeaf) return;
 
         try {
+            // Reserve the current height so the page doesn't jump
+            // (iOS has no scroll anchoring to compensate)
+            if (!isCollapsed && containerEl?.offsetHeight > 0) {
+                editorHeight = containerEl.offsetHeight;
+            }
+
             // CRITICAL FIX: Before detaching, if this leaf is active,
             // switch to parent leaf to prevent Obsidian from jumping to a random leaf
             const workspace = plugin.app.workspace;
@@ -163,7 +176,7 @@
             rendered = false;
 
             // Keep the container height to prevent scroll jumps
-            // The height will be maintained by the min-height we set earlier
+            // The height is maintained by the min-height set above
         } catch (error) {
             console.error("Error unloading editor:", error);
         }
@@ -190,7 +203,16 @@
         });
     }
 
-    function handleEditorClick() {
+    function handleEditorClick(event: MouseEvent) {
+        // On touch the browser focuses whatever was tapped; stealing focus here would
+        // pop up the keyboard for links, checkboxes, properties and backlinks
+        if (
+            Platform.isMobile &&
+            (event.target as HTMLElement).closest(
+                ".cm-editor, .embedded-backlinks"
+            )
+        )
+            return;
         const editor = createdLeaf?.view?.editMode?.editor;
         if (editor && !editor.hasFocus()) {
             editor.focus();
@@ -317,8 +339,16 @@
         color: var(--text-muted);
     }
 
-    .daily-note:hover .collapse-button {
+    /* Touch devices emulate :hover on tap, which would shift the title and can
+       swallow the first tap on iOS, so the button is always visible there */
+    :global(body:not(.is-mobile)) .daily-note:hover .collapse-button {
         display: block;
+    }
+
+    :global(body.is-mobile) .daily-note .collapse-button {
+        display: flex;
+        flex-shrink: 0;
+        margin-left: 0;
     }
 
     .daily-note .collapse-button:hover {
