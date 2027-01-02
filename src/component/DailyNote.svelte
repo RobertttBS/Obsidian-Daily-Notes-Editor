@@ -1,7 +1,6 @@
 <script lang="ts">
     import type DailyNoteViewPlugin from "../dailyNoteViewIndex";
     import {
-        MarkdownView,
         Platform,
         TAbstractFile,
         TFile,
@@ -24,7 +23,6 @@
 
     let createdLeaf: WorkspaceLeaf;
     let unloadTimeout: number | null = null;
-    let measureTimeout: number | null = null;
     let editorHeight: number = 100; // Default minimum height
 
     // Track if this component is being destroyed
@@ -32,12 +30,60 @@
 
     // Track if the note is collapsed
     let isCollapsed: boolean = false;
+    // Height before collapsing, so unloading a collapsed note doesn't keep
+    // only its title height
+    let expandedHeight = 0;
+
+    // True once the editor is attached with its content. Until then the
+    // container is held open by editorHeight.
+    let editorReady = false;
+
+    // CodeMirror measures only lines that were on screen. Anything else it
+    // guesses with a 30-character line, 3-5x too tall on a wide window, so a
+    // placeholder or a kept height may only come from a note that was visible.
+    let everVisible = false;
+    let visibility: IntersectionObserver | null = null;
 
     onMount(() => {
         if (file instanceof TFile) {
             title = file.basename;
         }
+        if (containerEl) {
+            visibility = new IntersectionObserver((entries) => {
+                if (entries.some((e) => e.isIntersecting)) everVisible = true;
+            });
+            visibility.observe(containerEl);
+        }
+        void applyEstimatedHeight();
     });
+
+    async function applyEstimatedHeight() {
+        const height = await estimateHeight();
+        if (!editorReady && !isDestroying) editorHeight = height;
+    }
+
+    // Height the note will take once laid out, from its text and the editor
+    // width: wrapped lines at the body line height, plus the editor's padding.
+    async function estimateHeight(): Promise<number> {
+        if (!(file instanceof TFile) || !editorEl) return 100;
+        let text: string;
+        try {
+            text = await plugin.app.vault.cachedRead(file);
+        } catch {
+            // The file can be deleted or renamed while we read it
+            return 100;
+        }
+        // The component can be destroyed while we read
+        if (!editorEl || !containerEl) return 100;
+        const fontSize = parseFloat(getComputedStyle(editorEl).fontSize) || 16;
+        // A collapsed editor is display:none and has no width of its own
+        const width = editorEl.clientWidth || containerEl.clientWidth;
+        const charsPerLine = Math.max(20, Math.floor(width / (fontSize * 0.5)));
+        const lines = text
+            .split("\n")
+            .reduce((n, line) => n + Math.max(1, Math.ceil(line.length / charsPerLine)), 0);
+        return Math.round(lines * fontSize * 1.5) + 32;
+    }
 
     $: if (editorEl && shouldRender && !rendered) {
         showEditor();
@@ -47,13 +93,10 @@
 
     onDestroy(() => {
         isDestroying = true;
+        visibility?.disconnect();
         if (unloadTimeout) {
             window.clearTimeout(unloadTimeout);
             unloadTimeout = null;
-        }
-        if (measureTimeout) {
-            window.clearTimeout(measureTimeout);
-            measureTimeout = null;
         }
         if (rendered && createdLeaf) {
             unloadEditor();
@@ -72,10 +115,13 @@
         }
 
         try {
-            [createdLeaf] = spawnLeafView(plugin, editorEl, leaf);
+            let onShown: () => void = () => {};
+            const shown = new Promise<void>((resolve) => (onShown = resolve));
+            const [newLeaf] = spawnLeafView(plugin, editorEl, leaf, onShown);
+            createdLeaf = newLeaf;
             createdLeaf.setPinned(true);
 
-            void createdLeaf.setViewState({
+            const loaded = createdLeaf.setViewState({
                 type: "markdown",
                 state: {
                     file: file.path,
@@ -97,19 +143,22 @@
 
             rendered = true;
 
-            // Set a small timeout to allow the editor to render completely
-            measureTimeout = window.setTimeout(() => {
-                measureTimeout = null;
-                if (createdLeaf && containerEl) {
-                    // Get the actual height of the editor content
-                    if (!(createdLeaf.view instanceof MarkdownView)) return;
-                    const actualHeight =
-                        createdLeaf.view.editMode?.editor?.cm?.dom?.innerHeight;
-                    if (actualHeight && actualHeight > 0) {
-                        editorHeight = actualHeight;
-                    }
-                }
-            }, 400);
+            // spawnLeafView attaches the editor only after a delay. Release the
+            // placeholder height once it is attached and its file is loaded, or
+            // the note would shrink and grow back, shifting the page. Never pin the editor's own early height: 400ms after
+            // creation CodeMirror still estimates its unrendered lines (cm-gap),
+            // often 3-5x too tall, and a pinned min-height outlived the correction
+            // as a blank page under the note.
+            void Promise.all([shown, loaded])
+                .catch((error) =>
+                    console.error("Error loading note into editor:", error)
+                )
+                .then(() => {
+                    // Unloaded, or replaced by a newer editor, in the meantime
+                    if (isDestroying || !rendered || createdLeaf !== newLeaf) return;
+                    editorReady = true;
+                    editorHeight = 100;
+                });
         } catch (error) {
             console.error("Error creating leaf view:", error);
         }
@@ -142,12 +191,6 @@
         if (!rendered || !createdLeaf) return;
 
         try {
-            // Reserve the current height so the page doesn't jump
-            // (iOS has no scroll anchoring to compensate)
-            if (!isCollapsed && containerEl?.offsetHeight > 0) {
-                editorHeight = containerEl.offsetHeight;
-            }
-
             // CRITICAL FIX: Before detaching, if this leaf is active,
             // switch to parent leaf to prevent Obsidian from jumping to a random leaf
             const workspace = plugin.app.workspace;
@@ -163,6 +206,23 @@
                 workspace.setActiveLeaf(leaf, { focus: false });
             }
 
+            // Keep the note's measured height while it is unloaded so the
+            // placeholder occupies the same space and the page does not shift.
+            // (iOS has no scroll anchoring to compensate.)
+            // Pointless when the whole component is going away. If the editor
+            // never became ready, the placeholder height is still in place.
+            if (!isDestroying && editorReady) {
+                const keptHeight = isCollapsed
+                    ? expandedHeight
+                    : containerEl?.getBoundingClientRect().height ?? 0;
+                editorReady = false;
+                if (everVisible && keptHeight > 0) {
+                    editorHeight = keptHeight;
+                } else {
+                    void applyEstimatedHeight();
+                }
+            }
+
             // Detach the leaf
             if (createdLeaf.detach) {
                 createdLeaf.detach();
@@ -174,9 +234,6 @@
             }
 
             rendered = false;
-
-            // Keep the container height to prevent scroll jumps
-            // The height is maintained by the min-height set above
         } catch (error) {
             console.error("Error unloading editor:", error);
         }
@@ -221,6 +278,9 @@
 
     // Toggle collapse/expand state
     function toggleCollapse() {
+        if (!isCollapsed) {
+            expandedHeight = containerEl?.getBoundingClientRect().height ?? 0;
+        }
         isCollapsed = !isCollapsed;
     }
 </script>
