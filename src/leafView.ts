@@ -6,6 +6,7 @@ import {
     App,
     Component,
     HoverPopover,
+    Platform,
     PopoverState,
     View,
     Workspace,
@@ -138,6 +139,10 @@ export class DailyNoteEditor extends nosuper(HoverPopover) {
         this.setActive = this._setActive.bind(this);
         if (hoverEl) {
             hoverEl.addEventListener("mousedown", this.setActive);
+            // A long-press selection focuses the editor without firing mousedown
+            if (Platform.isMobile) {
+                hoverEl.addEventListener("focusin", () => this.activateWithoutFocus());
+            }
         }
         // custom logic begin
         popovers.set(this.hoverEl, this);
@@ -147,7 +152,25 @@ export class DailyNoteEditor extends nosuper(HoverPopover) {
 
     }
 
+    // Make this note the active editor but leave DOM focus alone: moving it to the
+    // parent view and back closes and reopens the on-screen keyboard
+    activateWithoutFocus() {
+        const leaf = this.leaves()[0];
+        if (!leaf) return;
+        const {workspace} = this.plugin.app;
+        const {parentLeaf} = leaf;
+        if (parentLeaf && workspace.activeLeaf === parentLeaf && parentLeaf.view.editMode === leaf.view) return;
+        workspace.setActiveLeaf(leaf, {focus: false});
+    }
+
     _setActive(evt: MouseEvent) {
+        if (Platform.isMobile) {
+            // CodeMirror ignores the mousedown that follows a touch and relies on the
+            // browser to place the caret, so preventDefault() here would break selection
+            evt.stopPropagation();
+            this.activateWithoutFocus();
+            return;
+        }
         evt.preventDefault();
         evt.stopPropagation();
         const targetLeaf = this.leaves()[0];
