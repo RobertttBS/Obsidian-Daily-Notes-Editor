@@ -2,7 +2,7 @@
     import type DailyNoteViewPlugin from "../dailyNoteViewIndex";
     import type { WorkspaceLeaf } from "obsidian";
 
-    import { TFile, moment } from "obsidian";
+    import { Platform, TFile, moment } from "obsidian";
     import DailyNote from "./DailyNote.svelte";
     import { inview } from "svelte-inview";
     import { TimeRange, SelectionMode, TimeField } from "../types/time";
@@ -293,9 +293,9 @@
     // too tall until it is on screen, so reloading a note above the viewport
     // threw the scroll position thousands of pixels. Only when more than
     // MAX_LOADED editors are alive are the ones farthest from the viewport
-    // released.
+    // released. Phones and tablets have less memory, so they keep fewer.
     const nearViewport: Set<string> = new Set();
-    const MAX_LOADED = 40;
+    const MAX_LOADED = Platform.isMobile ? 10 : 40;
 
     function evictFarNotes() {
         if (visibleNotes.size <= MAX_LOADED) return;
