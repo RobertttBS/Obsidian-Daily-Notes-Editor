@@ -446,7 +446,7 @@
         transition: all 300ms;
     }
 
-    .dn-blank-day:hover {
+    :global(body:not(.is-mobile)) .dn-blank-day:hover {
         padding-top: 40px;
         padding-bottom: 40px;
         transition: padding 300ms;

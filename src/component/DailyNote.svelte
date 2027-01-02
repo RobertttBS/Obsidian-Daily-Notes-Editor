@@ -1,6 +1,7 @@
 <script lang="ts">
     import type DailyNoteViewPlugin from "../dailyNoteViewIndex";
     import {
+        Platform,
         TAbstractFile,
         TFile,
         WorkspaceLeaf,
@@ -174,6 +175,12 @@
         unloadTimeout = window.setTimeout(() => {
             // Double-check shouldRender before unloading
             if (!shouldRender && rendered) {
+                // Never tear down the note being edited or selected in
+                // (opening the on-screen keyboard shrinks the viewport)
+                if (editorEl?.contains(editorEl.ownerDocument.activeElement)) {
+                    scheduleUnload();
+                    return;
+                }
                 unloadEditor();
             }
         }, 2000);
@@ -201,6 +208,7 @@
 
             // Keep the note's measured height while it is unloaded so the
             // placeholder occupies the same space and the page does not shift.
+            // (iOS has no scroll anchoring to compensate.)
             // Pointless when the whole component is going away. If the editor
             // never became ready, the placeholder height is still in place.
             if (!isDestroying && editorReady) {
@@ -252,7 +260,16 @@
         });
     }
 
-    function handleEditorClick() {
+    function handleEditorClick(event: MouseEvent) {
+        // On touch the browser focuses whatever was tapped; stealing focus here would
+        // pop up the keyboard for links, checkboxes, properties and backlinks
+        if (
+            Platform.isMobile &&
+            (event.target as HTMLElement).closest(
+                ".cm-editor, .embedded-backlinks"
+            )
+        )
+            return;
         const editor = createdLeaf?.view?.editMode?.editor;
         if (editor && !editor.hasFocus()) {
             editor.focus();
@@ -382,8 +399,16 @@
         color: var(--text-muted);
     }
 
-    .daily-note:hover .collapse-button {
+    /* Touch devices emulate :hover on tap, which would shift the title and can
+       swallow the first tap on iOS, so the button is always visible there */
+    :global(body:not(.is-mobile)) .daily-note:hover .collapse-button {
         display: block;
+    }
+
+    :global(body.is-mobile) .daily-note .collapse-button {
+        display: flex;
+        flex-shrink: 0;
+        margin-left: 0;
     }
 
     .daily-note .collapse-button:hover {
